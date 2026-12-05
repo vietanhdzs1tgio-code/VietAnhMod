@@ -1,0 +1,136 @@
+name: Build VietAnhMenu IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile binary and package IPA
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          APP_DIR="Payload/VietAnhMenu.app"
+          mkdir -p "$APP_DIR"
+
+          clang++ -x objective-c++ \
+            -arch arm64 \
+            -miphoneos-version-min=14.0 \
+            -isysroot "$SDK_PATH" \
+            -fobjc-arc \
+            -framework Foundation \
+            -framework UIKit \
+            -framework CoreGraphics \
+            -framework QuartzCore \
+            VietAnhApp.mm \
+            -o "$APP_DIR/VietAnhMenu"
+
+          python3 - <<'PYEOF'
+          from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+          size = 1024
+          img = Image.new("RGBA", (size, size), (10, 8, 28, 255))
+          draw = ImageDraw.Draw(img, "RGBA")
+
+          for r in range(520, 40, -16):
+              t = 1.0 - (r / 520.0)
+              red = int(18 + 145 * (t ** 2))
+              green = int(12 + 210 * (t ** 1.5))
+              blue = int(45 + 210 * t)
+              alpha = int(25 + 160 * (t ** 1.4))
+              draw.ellipse([512 - r, 460 - r, 512 + r, 460 + r], fill=(red, green, blue, alpha))
+
+          draw.ellipse([170, 150, 854, 834], outline=(80, 245, 255, 220), width=14)
+          draw.ellipse([215, 195, 809, 789], outline=(190, 90, 255, 190), width=8)
+
+          poly = [(512, 220), (740, 430), (512, 640), (284, 430)]
+          draw.polygon(poly, fill=(22, 28, 66, 235), outline=(70, 245, 255, 255))
+
+          draw.line([(240, 770), (784, 226)], fill=(255, 110, 245, 170), width=8)
+          draw.line([(280, 250), (744, 714)], fill=(70, 245, 255, 170), width=8)
+
+          img = img.filter(ImageFilter.GaussianBlur(radius=1.2))
+          draw = ImageDraw.Draw(img, "RGBA")
+
+          try:
+              font_big = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 210)
+              font_sub = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 76)
+          except Exception:
+              font_big = ImageFont.load_default()
+              font_sub = ImageFont.load_default()
+
+          draw.text((516, 405), "VA", fill=(165, 60, 255, 220), font=font_big, anchor="mm")
+          draw.text((512, 398), "VA", fill=(235, 252, 255, 255), font=font_big, anchor="mm")
+          draw.text((512, 745), "3D • PRO", fill=(80, 248, 255, 255), font=font_sub, anchor="mm")
+
+          img.save("Payload/VietAnhMenu.app/Icon-1024.png")
+          img.resize((120, 120), Image.Resampling.LANCZOS).save("Payload/VietAnhMenu.app/AppIcon60x60@2x.png")
+          img.resize((180, 180), Image.Resampling.LANCZOS).save("Payload/VietAnhMenu.app/AppIcon60x60@3x.png")
+          PYEOF
+
+          cat <<'EOF' > "$APP_DIR/Info.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>VietAnhMenu</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.vietanh.anime3d</string>
+            <key>CFBundleName</key>
+            <string>VietAnhMenu</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>3.0</string>
+            <key>CFBundleVersion</key>
+            <string>3</string>
+            <key>MinimumOSVersion</key>
+            <string>14.0</string>
+            <key>CFBundleIconFiles</key>
+            <array>
+              <string>AppIcon60x60@2x.png</string>
+              <string>AppIcon60x60@3x.png</string>
+              <string>Icon-1024.png</string>
+            </array>
+            <key>UIApplicationSceneManifest</key>
+            <dict>
+              <key>UIApplicationSupportsMultipleScenes</key>
+              <false/>
+              <key>UISceneConfigurations</key>
+              <dict>
+                <key>UIWindowSceneSessionRoleApplication</key>
+                <array>
+                  <dict>
+                    <key>UISceneConfigurationName</key>
+                    <string>Default</string>
+                    <key>UISceneDelegateClassName</key>
+                    <string>AimDragBundleScene</string>
+                  </dict>
+                </array>
+              </dict>
+            </dict>
+            <key>UISupportedInterfaceOrientations</key>
+            <array>
+              <string>UIInterfaceOrientationPortrait</string>
+              <string>UIInterfaceOrientationLandscapeLeft</string>
+              <string>UIInterfaceOrientationLandscapeRight</string>
+            </array>
+          </dict>
+          </plist>
+          EOF
+
+          codesign -fs - --generate-entitlement-der "$APP_DIR"
+          zip -qry VietAnhMenu.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VietAnhMenu-IPA
+          path: VietAnhMenu.ipa
