@@ -1,0 +1,44 @@
+name: Build VietAnhDylib
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-dylib:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile VietAnhDylib.dylib
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          SRC_FILE="VietAnhApp.mm"
+          if [ ! -f "$SRC_FILE" ]; then
+            SRC_FILE=$(find . -maxdepth 3 -name "VietAnhDylib.mm" -o -name "VietAnhApp.mm" | head -n 1)
+          fi
+          test -n "$SRC_FILE" && test -f "$SRC_FILE"
+
+          clang++ -x objective-c++ \
+            -dynamiclib \
+            -arch arm64 \
+            -miphoneos-version-min=14.0 \
+            -isysroot "$SDK_PATH" \
+            -fobjc-arc \
+            -framework Foundation \
+            -framework UIKit \
+            -framework Security \
+            "$SRC_FILE" -o VietAnhDylib.dylib
+
+          codesign -f -s - VietAnhDylib.dylib
+          mkdir -p out
+          cp VietAnhDylib.dylib out/
+
+      - name: Package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VietAnhDylib
+          path: out/VietAnhDylib.dylib
