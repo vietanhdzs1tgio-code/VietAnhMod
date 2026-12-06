@@ -1,0 +1,40 @@
+name: Build VietAnhMiniMenu
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-dylib:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Verify source file
+        run: |
+          ls -la
+          test -f VietAnhApp.mm
+
+      - name: Compile VietAnhMiniMenu.dylib for iOS arm64
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang++ -arch arm64 \
+            -isysroot "$SDK_PATH" \
+            -miphoneos-version-min=14.0 \
+            -fobjc-arc \
+            -shared \
+            -framework UIKit \
+            -framework Foundation \
+            -framework CoreGraphics \
+            -framework QuartzCore \
+            VietAnhApp.mm \
+            -o VietAnhMiniMenu.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VietAnhMiniMenu-dylib
+          path: VietAnhMiniMenu.dylib
