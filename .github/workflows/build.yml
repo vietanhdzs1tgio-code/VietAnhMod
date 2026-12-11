@@ -1,0 +1,38 @@
+name: build-unc-ff-ui-dylib
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios-dylib:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Check iOS SDK
+        run: xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile Objective-C++ arm64 dylib
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang++ -x objective-c++ -std=c++17 -fobjc-arc -O2 -Wall -Wextra -fPIC -dynamiclib \
+            -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 \
+            -arch arm64 \
+            -framework Foundation \
+            -framework UIKit \
+            unc_ff_menu.mm \
+            -o libunc_ff_menu.dylib
+
+      - name: Strip symbols
+        run: strip -x libunc_ff_menu.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unc-ff-menu-dylib
+          path: libunc_ff_menu.dylib
