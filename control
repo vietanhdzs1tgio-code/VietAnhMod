@@ -1,7 +1,0 @@
-Package: com.outcome.robloxexec
-Name: RobloxExec
-Version: 1.0.0
-Architecture: iphoneos-arm64
-Description: Roblox Executor
-Maintainer: outcome
-Section: Tweaks
