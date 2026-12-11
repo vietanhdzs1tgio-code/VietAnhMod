@@ -1,0 +1,36 @@
+name: build-unc-bf-dylib
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios-dylib:
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Check Xcode SDK
+        run: xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile arm64 dylib
+        run: |
+          set -e
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang++ -std=c++17 -O2 -Wall -Wextra -fPIC -dynamiclib \
+            -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 \
+            -arch arm64 \
+            unc_bf.cpp \
+            -o libunc_bf.dylib
+
+      - name: Strip symbols
+        run: strip -x libunc_bf.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unc-bf-dylib-arm64
+          path: libunc_bf.dylib
