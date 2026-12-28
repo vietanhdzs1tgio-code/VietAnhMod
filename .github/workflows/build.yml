@@ -1,0 +1,31 @@
+name: Build FFMenu Dylib
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check files
+        run: ls -la
+      - name: Build
+        run: |
+          export THEOS=/opt/theos
+          if [ ! -d "$THEOS" ]; then
+            git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          fi
+          make package FINALPACKAGE=1 || make
+      - name: Collect dylib
+        run: |
+          mkdir -p dist
+          find . -name "*.dylib" -not -path "./dist/*" -exec cp {} dist/ \;
+          ls -la dist
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: FFMenu-dylib
+          path: dist/*.dylib
