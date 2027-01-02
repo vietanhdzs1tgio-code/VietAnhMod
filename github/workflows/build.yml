@@ -1,0 +1,73 @@
+name: Build Delta IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: 'URL IPA Roblox đã giải mã (bỏ trống = dùng secret ROBLOX_IPA_URL)'
+        required: false
+        type: string
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.2.app
+
+      - name: Install Python deps
+        run: pip3 install --quiet lief requests
+
+      - name: Build dylib
+        run: |
+          make clean
+          make
+          ls -la build/delta.dylib
+
+      - name: Fetch base IPA
+        id: fetch
+        env:
+          IPA_URL_INPUT: ${{ inputs.ipa_url }}
+          IPA_URL_SECRET: ${{ secrets.ROBLOX_IPA_URL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          URL="${IPA_URL_INPUT:-$IPA_URL_SECRET}"
+          mkdir -p build/in
+          if [ -n "$URL" ]; then
+            echo "Tải IPA từ URL..."
+            curl -fL --retry 3 -o build/in/roblox.ipa "$URL"
+          else
+            echo "Không có URL — thử lấy từ Releases..."
+            gh release download --pattern '*.ipa' --dir build/in --clobber || {
+              echo "::error::Không tìm thấy IPA. Đặt secret ROBLOX_IPA_URL hoặc upload IPA vào Releases."
+              exit 1
+            }
+            # Đổi tên file IPA đầu tiên tìm được
+            F=$(ls build/in/*.ipa | head -1)
+            mv "$F" build/in/roblox.ipa
+          fi
+          ls -la build/in/roblox.ipa
+
+      - name: Inject dylib and repackage
+        run: |
+          python3 .github/scripts/inject.py \
+            --ipa build/in/roblox.ipa \
+            --dylib build/delta.dylib \
+            --out build/Roblox-Delta.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roblox-Delta-IPA
+          path: build/Roblox-Delta.ipa
+
+      - name: Upload dylib artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: delta-dylib
+          path: build/delta.dylib
